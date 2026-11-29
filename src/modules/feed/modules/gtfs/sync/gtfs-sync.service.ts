@@ -233,6 +233,7 @@ export class GtfsSyncService {
         client,
         path.join(directory, "frequencies.txt"),
       )
+      await this.importShapes(client, path.join(directory, "shapes.txt"))
 
       this.logger.info("Committing changes to database")
     })
@@ -510,6 +511,9 @@ export class GtfsSyncService {
       route_short_name: row.route_short_name,
       route_long_name: row.route_long_name,
       route_color: row.route_color,
+      route_text_color: row.route_text_color,
+      route_type: row.route_type,
+      route_sort_order: row.route_sort_order,
     }))
   }
 
@@ -545,6 +549,16 @@ export class GtfsSyncService {
       trip_id: row.trip_id,
       trip_headsign: row.trip_headsign,
       direction_id: row.direction_id,
+      shape_id: row.shape_id,
+    }))
+  }
+
+  private importShapes(client: PoolClient, shapesPath: string): Promise<void> {
+    return this.importGtfsFile(client, "shapes", shapesPath, (row) => ({
+      shape_id: row.shape_id,
+      shape_pt_lat: row.shape_pt_lat,
+      shape_pt_lon: row.shape_pt_lon,
+      shape_pt_sequence: row.shape_pt_sequence,
     }))
   }
 

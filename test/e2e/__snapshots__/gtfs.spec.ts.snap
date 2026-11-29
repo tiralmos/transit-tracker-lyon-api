@@ -344,6 +344,8 @@ exports[`GTFS E2E test > GET /stops/:id/routes 1`] = `
     ],
     "name": "50",
     "routeId": "testfeed:AAMV",
+    "textColor": null,
+    "type": 3,
   },
 ]
 `;

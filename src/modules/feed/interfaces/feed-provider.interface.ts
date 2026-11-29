@@ -33,7 +33,51 @@ export interface StopRoute {
   routeId: string
   name: string
   color: string | null
+  /** Text color for the line's badge, if the agency gives one */
+  textColor?: string | null
+  /** GTFS route_type (0 tram, 1 metro, 3 bus, 7 funicular, 11 trolleybus...) */
+  type?: number | null
   headsigns: readonly string[]
+}
+
+/** A line of the network, as listed in the line catalog. */
+export interface RouteSummary {
+  routeId: string
+  /** Short name riders know it by, e.g. "C3" */
+  name: string
+  longName: string | null
+  color: string | null
+  textColor: string | null
+  /** GTFS route_type, or null if the feed (or an old import) has none */
+  type: number | null
+  sortOrder: number | null
+}
+
+/**
+ * One distinct way a line's trips go: the stops they serve, in order, in one
+ * direction. A line usually has one main pattern per direction, plus
+ * variants (short turns, branches, detours on some trips).
+ */
+export interface RoutePattern {
+  patternId: string
+  /** GTFS direction_id (0 or 1), or null if the feed has none */
+  directionId: number | null
+  headsign: string
+  /** How many trips in the timetable follow this pattern */
+  tripCount: number
+  stopIds: string[]
+  /**
+   * The path on the map, as [lon, lat] pairs, from the feed's shapes.txt.
+   * Null if the feed has no shape for it: draw straight lines between stops.
+   */
+  shape: [number, number][] | null
+}
+
+export interface RouteMap {
+  route: RouteSummary
+  patterns: RoutePattern[]
+  /** Every stop the patterns use */
+  stops: Stop[]
 }
 
 export interface StationStatus {
@@ -93,6 +137,15 @@ export interface FeedProvider {
   getStopsInArea(bbox: BBox): Promise<ReadonlyArray<DeepReadonly<Stop>>>
 
   getAgencyBounds?(): Promise<DeepReadonly<BBox>>
+
+  /** Every line of the feed that has trips. */
+  listRoutes?(): Promise<ReadonlyArray<DeepReadonly<RouteSummary>>>
+
+  /**
+   * A line's stop patterns per direction, with their path on the map.
+   * @throws {RouteNotFoundError} When no route with that ID exists in the feed.
+   */
+  getRouteMap?(routeId: string): Promise<DeepReadonly<RouteMap>>
 
   /**
    * Live availability for bike-share stations. Unknown station IDs are

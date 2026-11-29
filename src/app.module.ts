@@ -18,6 +18,7 @@ import { CacheModule } from "./modules/cache/cache.module"
 import { DateTimeModule } from "./modules/datetime/datetime.module"
 import { FeedModule } from "./modules/feed/feed.module"
 import { NotificationsModule } from "./modules/notifications/notifications.module"
+import { RoutesController } from "./routes/routes.controller"
 import { ConnectionSheddingService } from "./schedule/connection-shedding.service"
 import { CpuMonitorService } from "./schedule/cpu-monitor.service"
 import { ScheduleMetricsController } from "./schedule/schedule-metrics.controller"
@@ -86,6 +87,7 @@ import { WeatherService } from "./weather/weather.service"
     ScheduleController,
     ScheduleMetricsController,
     StopsController,
+    RoutesController,
     StationsController,
     AlertsController,
     WeatherController,

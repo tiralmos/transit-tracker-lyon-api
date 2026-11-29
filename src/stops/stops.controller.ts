@@ -83,6 +83,24 @@ class StopRouteDto {
   color!: string | null
 
   @ApiProperty({
+    required: false,
+    nullable: true,
+    type: String,
+    description: "Text color for the route's badge, if provided",
+    example: "FFFFFF",
+  })
+  textColor?: string | null
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: Number,
+    description: "GTFS route_type (0 tram, 1 metro, 3 bus, 7 funicular...)",
+    example: 3,
+  })
+  type?: number | null
+
+  @ApiProperty({
     required: true,
     description: "List of headsigns (destinations) for this route at this stop",
     example: ["Eastgate P&R"],

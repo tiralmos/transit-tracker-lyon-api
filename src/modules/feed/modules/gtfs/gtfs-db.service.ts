@@ -13,6 +13,7 @@ import type { FeedContext } from "../../interfaces/feed-provider.interface"
 import { PG_POOL } from "./const"
 
 export const GTFS_TABLES = [
+  "shapes",
   "frequencies",
   "stop_times",
   "trips",

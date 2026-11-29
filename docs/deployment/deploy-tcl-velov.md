@@ -168,7 +168,8 @@ The configurator is at **<http://localhost:8080>** (use `localhost`, not the IP:
 1. In the configurator, click **Configure**.
 2. **Advanced** tab: check the API server. Use `http://<your address>:3001` on your home network, or your tunnel address (e.g. `https://transit-tracker.tiralmos.com`) if you prefer. Not `localhost`: the display can't reach that.
 3. **Rows** tab:
-   - **Add a transit line**: search an address or zoom in on the map until stops appear, click your stop, and tick the lines you want. You can also set a **travel time** for the stop (e.g. 5 minutes of walking), which is taken off the countdown. Click **Save**.
+   - **Add a transit line**: pick a line in the list (grouped like on TCL's maps: Metro, Funicular, Tram, TramBus, Trolleybus, Chrono, Bus, Pleine Lune...; or type its number in the search box). It's drawn on the map with all its stops, and its **line diagram** opens: choose the direction, then click **Add** next to your stop. You can also search an address or zoom in on the map and click any stop. You can set a **travel time** for the stop (e.g. 5 minutes of walking), which is taken off the countdown. Click **Save**.
+   - On the map, each direction of a line is drawn on its own right-hand side, with small arrows. A **white dot** is a stop served both ways, a **solid dot** a stop served in one direction only (one-way streets), and a **dashed line** a route that only some trips take (short runs, branches). Several lines at once: their shared stops get a black ring.
    - **Add a Vélo'v station**: search a station by name or click it on the map. Click **Save**.
    - Back in the Rows tab, use the arrows to **order** the rows; only the first 3 are shown (greyed rows are not). Type a short **name on the display** if the destination or station name is too long, e.g. "Home" or "Bellecour".
    - The **⧉** button next to a transit row adds the same line again below it; that second row shows the **following** departure.
@@ -216,6 +217,23 @@ The configurator downloads the newest firmware release each time it starts (`doc
 4. Publish firmware release **`v2.1.0`** (see [Publishing the firmware](#publishing-the-firmware)) and wait for its build (about 10 minutes).
 5. `docker compose restart configurator`, then update the display: it does it by itself within a few hours if **Auto-Update** is on, or right away with **Update firmware** in the configurator.
 6. In the configurator, **Customize** → **Extras**: tick what you want, then **Save configuration to device**.
+
+### Update for the line map in the configurator (November 2026)
+
+The API now imports each line's type (metro, tram, bus...) and the routes its trips take. That needs a database change and a new import of the TCL timetables.
+
+1. On GitHub, merge the two pull requests "line map" (API and configurator).
+2. On the server, run the commands of [Updating](#updating) above, then, still in `deploy/tcl-velov`:
+
+   ```shell
+   docker compose run --rm api "pnpm gtfs:db:migrate && node ./dist/cli sync --force"
+   docker compose restart redis api
+   ```
+
+   The import takes a few minutes, like the first time. Restarting `redis` clears the API's cache, so nothing from before the import is served.
+3. Check, in a browser: <http://localhost:3001/routes> lists the lines with a `"type"` (1 for metro, 0 for tram, 3 for bus, 7 for funicular), and `http://localhost:3001/routes/<routeId>/map` (with a `routeId` from that list) lists the line's stops per direction.
+
+If you skip step 2's import, the nightly import does it (the database change makes it import even an unchanged file), but until then lines have no type and are grouped by their name only.
 
 ## Troubleshooting
 

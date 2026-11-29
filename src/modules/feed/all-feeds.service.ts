@@ -5,11 +5,14 @@ import {
   FeedProviderNotFoundError,
   InvalidGlobalIdError,
   MismatchedFeedCodeError,
+  RouteMapNotSupportedError,
 } from "./feed.errors"
 import { FeedService } from "./feed.service"
 import {
   FeedProvider,
   RouteAtStop,
+  RouteMap,
+  RouteSummary,
   ServiceAlert,
   StationStatus,
   Stop,
@@ -169,6 +172,51 @@ export class AllFeedsService implements FeedProvider {
         }))
       }),
     ).then((results) => results.flat())
+  }
+
+  async listRoutes(): Promise<RouteSummary[]> {
+    const routesByFeed = await this.onAllProviders(
+      async (feedCode, provider) => {
+        const routes = (await provider.listRoutes?.()) ?? []
+        return routes.map((route) => ({
+          ...route,
+          routeId: this.toGlobalId(feedCode, route.routeId),
+        }))
+      },
+    )
+
+    return routesByFeed.flat()
+  }
+
+  async getRouteMap(routeId: string): Promise<RouteMap> {
+    const {
+      feedCode,
+      feedProvider,
+      id: routeIdWithoutFeed,
+    } = this.fromGlobalId(routeId)
+
+    if (!feedProvider.getRouteMap) {
+      throw new RouteMapNotSupportedError(feedCode)
+    }
+
+    const map = await feedProvider.getRouteMap(routeIdWithoutFeed)
+    return {
+      route: {
+        ...map.route,
+        routeId: this.toGlobalId(feedCode, map.route.routeId),
+      },
+      patterns: map.patterns.map((pattern) => ({
+        ...pattern,
+        stopIds: pattern.stopIds.map((id) => this.toGlobalId(feedCode, id)),
+        shape: pattern.shape
+          ? pattern.shape.map(([lon, lat]) => [lon, lat] as [number, number])
+          : null,
+      })),
+      stops: map.stops.map((stop) => ({
+        ...stop,
+        stopId: this.toGlobalId(feedCode, stop.stopId),
+      })),
+    }
   }
 
   async getStationStatuses(stationIds: string[]): Promise<StationStatus[]> {

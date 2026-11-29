@@ -8,6 +8,8 @@ import type {
   FeedContext,
   FeedProvider,
   RouteAtStop,
+  RouteMap,
+  RouteSummary,
   ServiceAlert,
   Stop,
   StopRoute,
@@ -17,7 +19,7 @@ import type {
 import { DeepReadonly } from "ts-essentials"
 import { RegisterFeedProvider } from "../../decorators/feed-provider.decorator"
 import { FEED_CONTEXT } from "../../feed-context"
-import { StopNotFoundError } from "../../feed.errors"
+import { RouteNotFoundError, StopNotFoundError } from "../../feed.errors"
 import { FeedCacheService } from "../feed-cache/feed-cache.service"
 import { GtfsConfigSchema, type GtfsConfig } from "./config"
 import { GtfsDbService } from "./gtfs-db.service"
@@ -25,15 +27,27 @@ import { GtfsMetricsService } from "./gtfs-metrics.service"
 import { GtfsRealtimeService } from "./gtfs-realtime.service"
 import { FeedNeverSyncedError } from "./gtfs.errors"
 import { getFeedInfo } from "./queries/get-feed-info.queries"
+import { getRoute } from "./queries/get-route.queries"
 import { getStopBounds } from "./queries/get-stop-bounds.queries"
 import { getStop } from "./queries/get-stop.queries"
+import { listRoutePatterns } from "./queries/list-route-patterns.queries"
 import { listRoutesForStop } from "./queries/list-routes-for-stop.queries"
+import { listRoutes } from "./queries/list-routes.queries"
 import {
   getScheduleForRouteAtStop,
   IGetScheduleForRouteAtStopResult,
 } from "./queries/list-schedule-for-route.queries"
+import { listShapes } from "./queries/list-shapes.queries"
+import { listStopsById } from "./queries/list-stops-by-id.queries"
 import { listStopsInArea } from "./queries/list-stops-in-area.queries"
 import { listStops } from "./queries/list-stops.queries"
+import {
+  buildPatterns,
+  buildShapes,
+  normalizeColor,
+  routeName,
+  toRouteSummary,
+} from "./route-map"
 import { selectServiceAlerts } from "./service-alerts"
 import { GtfsSyncService } from "./sync/gtfs-sync.service"
 import { getImportMetadata } from "./sync/queries/get-import-metadata.queries"
@@ -291,11 +305,10 @@ export class GtfsService implements FeedProvider {
 
         return routes.map<StopRoute>((route) => ({
           routeId: route.route_id,
-          color: route.route_color?.replaceAll("#", "").trim() || null,
-          name:
-            (!route.route_short_name || route.route_short_name.trim() === ""
-              ? route.route_long_name
-              : route.route_short_name) ?? "Unnamed Route",
+          color: normalizeColor(route.route_color),
+          textColor: normalizeColor(route.route_text_color),
+          type: route.route_type ?? null,
+          name: routeName(route.route_short_name, route.route_long_name),
           headsigns: (route.headsigns as string[])
             .filter((headsign) => headsign && headsign.trim() !== "")
             .map((headsign) =>
@@ -305,6 +318,73 @@ export class GtfsService implements FeedProvider {
               ),
             ),
         }))
+      },
+      ms("24h"),
+    )
+  }
+
+  async listRoutes(): Promise<ReadonlyArray<DeepReadonly<RouteSummary>>> {
+    return this.cache.cached(
+      "routes",
+      async () => {
+        const routes = await listRoutes.run(undefined, this.db)
+        return routes.map(toRouteSummary)
+      },
+      ms("24h"),
+    )
+  }
+
+  async getRouteMap(routeId: string): Promise<DeepReadonly<RouteMap>> {
+    return this.cache.cached(
+      `routeMap-${routeId}`,
+      async () => {
+        const [route] = await getRoute.run({ routeId }, this.db)
+        if (!route) {
+          throw new RouteNotFoundError(routeId)
+        }
+
+        const patternRows = await listRoutePatterns.run({ routeId }, this.db)
+
+        const shapeIds = Array.from(
+          new Set(
+            patternRows.flatMap((row) => (row.shape_id ? [row.shape_id] : [])),
+          ),
+        )
+        const shapes = buildShapes(
+          shapeIds.length > 0
+            ? await listShapes.run({ shapeIds }, this.db)
+            : [],
+        )
+
+        const patterns = buildPatterns(
+          patternRows.map((row) => ({
+            ...row,
+            stop_ids: row.stop_ids as string[] | null,
+          })),
+          shapes,
+          (headsign) =>
+            this.removeRouteNameFromHeadsign(route.route_short_name, headsign),
+        )
+
+        const stopIds = Array.from(new Set(patterns.flatMap((p) => p.stopIds)))
+        const stops =
+          stopIds.length > 0
+            ? await listStopsById.run({ stopIds }, this.db)
+            : []
+
+        return {
+          route: toRouteSummary(route),
+          patterns,
+          stops: stops
+            .filter((stop) => stop.stop_lat !== null && stop.stop_lon !== null)
+            .map((stop) => ({
+              stopId: stop.stop_id,
+              stopCode: stop.stop_code,
+              name: stop.stop_name ?? "Unnamed Stop",
+              lat: stop.stop_lat!,
+              lon: stop.stop_lon!,
+            })),
+        }
       },
       ms("24h"),
     )
