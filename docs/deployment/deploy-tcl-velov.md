@@ -220,7 +220,7 @@ The configurator downloads the newest firmware release each time it starts (`doc
 
 ### Update for the line map in the configurator (November 2026)
 
-The API now imports each line's type (metro, tram, bus...) and the routes its trips take. That needs a database change and a new import of the TCL timetables.
+The configurator now draws the whole TCL network on its map, with TCL's line logos and colors, and each line follows its real path in the streets. For that, the API imports each line's type (metro, tram, bus...) and the routes its trips take, and downloads the paths of the lines from Grand Lyon's open data (TCL's timetables don't have them). That needs a database change and a new import of the TCL timetables.
 
 1. On GitHub, merge the two pull requests "line map" (API and configurator).
 2. On the server, run the commands of [Updating](#updating) above, then, still in `deploy/tcl-velov`:
@@ -230,10 +230,13 @@ The API now imports each line's type (metro, tram, bus...) and the routes its tr
    docker compose restart redis api
    ```
 
-   The import takes a few minutes, like the first time. Restarting `redis` clears the API's cache, so nothing from before the import is served.
-3. Check, in a browser: <http://localhost:3001/routes> lists the lines with a `"type"` (1 for metro, 0 for tram, 3 for bus, 7 for funicular), and `http://localhost:3001/routes/<routeId>/map` (with a `routeId` from that list) lists the line's stops per direction.
+   The import takes a few minutes, like the first time, and ends with the line paths (`Line traces updated` in the output). Restarting `redis` clears the API's cache, so nothing from before the import is served.
+3. Check, in a browser:
+   - <http://localhost:3001/routes> lists the lines with a `"type"` (1 for metro, 0 for tram, 3 for bus, 7 for funicular).
+   - <http://localhost:3001/routes/network> answers with every line; most of them have `"fitted":true` (they follow the streets).
+4. Open the configurator, add a transit row: the map shows the network. Click a line to see its stops, or a station to pick its lines.
 
-If you skip step 2's import, the nightly import does it (the database change makes it import even an unchanged file), but until then lines have no type and are grouped by their name only.
+If you skip step 2's import, the nightly import does it (the database change makes it import even an unchanged file). Until then the map takes a few more seconds to appear the first time and lines are drawn straight from stop to stop. The line paths are refreshed every week with the nightly import; if Grand Lyon can't be reached, the API keeps the paths it has.
 
 ## Troubleshooting
 

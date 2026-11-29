@@ -67,8 +67,9 @@ export interface RoutePattern {
   tripCount: number
   stopIds: string[]
   /**
-   * The path on the map, as [lon, lat] pairs, from the feed's shapes.txt.
-   * Null if the feed has no shape for it: draw straight lines between stops.
+   * The path on the map, as [lon, lat] pairs: from the feed's shapes.txt, or
+   * fitted to the line's published traces (see lineTraces in the feed
+   * config). Null if there's neither: draw straight lines between stops.
    */
   shape: [number, number][] | null
 }
@@ -77,6 +78,30 @@ export interface RouteMap {
   route: RouteSummary
   patterns: RoutePattern[]
   /** Every stop the patterns use */
+  stops: Stop[]
+}
+
+/** A line on the network map: its main route in each direction. */
+export interface NetworkLine {
+  route: RouteSummary
+  paths: NetworkPath[]
+}
+
+export interface NetworkPath {
+  directionId: number | null
+  /** The stops of the direction's most frequent pattern, in order */
+  stopIds: string[]
+  /**
+   * [lon, lat] pairs: the line's shape or trace, or straight lines between
+   * the stops when there's neither (then `fitted` is false)
+   */
+  coordinates: [number, number][]
+  fitted: boolean
+}
+
+export interface NetworkMap {
+  lines: NetworkLine[]
+  /** Every stop the paths use (no stop codes) */
   stops: Stop[]
 }
 
@@ -146,6 +171,9 @@ export interface FeedProvider {
    * @throws {RouteNotFoundError} When no route with that ID exists in the feed.
    */
   getRouteMap?(routeId: string): Promise<DeepReadonly<RouteMap>>
+
+  /** Every line's main route per direction, for drawing the whole network. */
+  getNetworkMap?(): Promise<DeepReadonly<NetworkMap>>
 
   /**
    * Live availability for bike-share stations. Unknown station IDs are

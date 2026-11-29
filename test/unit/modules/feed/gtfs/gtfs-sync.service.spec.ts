@@ -13,6 +13,7 @@ function createService() {
     {} as any,
     {} as any,
     {} as any,
+    {} as any,
     logger as any,
   )
 }

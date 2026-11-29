@@ -1,8 +1,10 @@
 import {
   Controller,
   Get,
+  Headers,
   NotFoundException,
   Param,
+  Res,
   UseInterceptors,
 } from "@nestjs/common"
 import {
@@ -12,9 +14,14 @@ import {
   ApiParam,
   ApiProperty,
 } from "@nestjs/swagger"
+import type { Response } from "express"
+import { promisify } from "node:util"
+import { gzip as gzipCallback } from "node:zlib"
 import { InjectFeedProvider } from "src/decorators/feed-provider.decorator"
 import { FeedProviderInterceptor } from "src/interceptors/feed-provider.interceptor"
 import type { FeedProvider } from "src/modules/feed/interfaces/feed-provider.interface"
+
+const gzip = promisify(gzipCallback)
 
 export class RouteSummaryDto {
   @ApiProperty({ description: "The ID of the route", example: "tcl:C3" })
@@ -123,6 +130,60 @@ class RouteMapStopDto {
   lon!: number
 }
 
+class NetworkPathDto {
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: "GTFS direction_id (0 or 1)",
+  })
+  directionId!: number | null
+
+  @ApiProperty({
+    description: "The stops of the direction's main pattern, in order",
+    type: String,
+    isArray: true,
+  })
+  stopIds!: string[]
+
+  @ApiProperty({
+    description:
+      "Path as [lon, lat] pairs: the feed's shape, the line's published trace, or straight lines between the stops",
+    type: "array",
+    items: { type: "array", items: { type: "number" } },
+  })
+  coordinates!: [number, number][]
+
+  @ApiProperty({
+    description:
+      "True when the path follows a shape or trace, false when it's straight lines between stops",
+  })
+  fitted!: boolean
+}
+
+class NetworkLineDto {
+  @ApiProperty({ type: RouteSummaryDto })
+  route!: RouteSummaryDto
+
+  @ApiProperty({
+    type: NetworkPathDto,
+    isArray: true,
+    description: "The line's main route, one per direction",
+  })
+  paths!: NetworkPathDto[]
+}
+
+class NetworkMapDto {
+  @ApiProperty({ type: NetworkLineDto, isArray: true })
+  lines!: NetworkLineDto[]
+
+  @ApiProperty({
+    type: () => RouteMapStopDto,
+    isArray: true,
+    description: "Every stop the paths use (stopCode is always null here)",
+  })
+  stops!: RouteMapStopDto[]
+}
+
 class RouteMapDto {
   @ApiProperty({ type: RouteSummaryDto })
   route!: RouteSummaryDto
@@ -149,6 +210,30 @@ export class RoutesController {
     @InjectFeedProvider() provider: FeedProvider,
   ): Promise<RouteSummaryDto[]> {
     return ((await provider.listRoutes?.()) ?? []) as RouteSummaryDto[]
+  }
+
+  @Get("network")
+  @ApiOperation({
+    description:
+      "Every line's main route per direction, with their stops, for drawing the whole network on a map",
+  })
+  @ApiOkResponse({ type: NetworkMapDto })
+  async getNetworkMap(
+    @InjectFeedProvider() provider: FeedProvider,
+    @Headers("accept-encoding") acceptEncoding: string | undefined,
+    @Res() response: Response,
+  ): Promise<void> {
+    const map = (await provider.getNetworkMap?.()) ?? { lines: [], stops: [] }
+    const body = Buffer.from(JSON.stringify(map))
+
+    response.type("application/json").vary("Accept-Encoding")
+    // A big city's network is a few megabytes of JSON, and about a tenth of
+    // that compressed (the API has no compression middleware otherwise)
+    if (/\bgzip\b/.test(acceptEncoding ?? "")) {
+      response.set("Content-Encoding", "gzip").send(await gzip(body))
+    } else {
+      response.send(body)
+    }
   }
 
   @Get(":routeId/map")

@@ -244,6 +244,42 @@ describe("GTFS E2E test", () => {
     expect(toAirport.shape).toBeNull()
   })
 
+  test("GET /routes/network", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/routes/network")
+      .set("Accept-Encoding", "gzip")
+      .expect("Content-Type", /json/)
+      .expect("Content-Encoding", "gzip")
+      .expect(200)
+
+    const ab = response.body.lines.find(
+      (line: any) => line.route.routeId === "testfeed:AB",
+    )
+    expect(ab.route.name).toBeTruthy()
+    // One path per direction: the feed's shape where the trip has one,
+    // straight from stop to stop otherwise
+    const [toBullfrog, toAirport] = ab.paths
+    expect(toBullfrog).toMatchObject({ directionId: 0, fitted: true })
+    expect(toBullfrog.coordinates).toEqual([
+      [1, 1],
+      [4, 2],
+      [9, 3],
+      [16, 4],
+    ])
+    expect(toAirport).toMatchObject({ directionId: 1, fitted: false })
+    expect(toAirport.coordinates).toHaveLength(toAirport.stopIds.length)
+
+    // Every stop on a path is listed, with global IDs
+    const stopIds = new Set(response.body.stops.map((stop: any) => stop.stopId))
+    for (const line of response.body.lines) {
+      for (const path of line.paths) {
+        for (const stopId of path.stopIds) {
+          expect(stopIds.has(stopId)).toBe(true)
+        }
+      }
+    }
+  })
+
   test("GET /routes/:routeId/map with an unknown route", async () => {
     await request(app.getHttpServer())
       .get("/routes/testfeed:NOPE/map")

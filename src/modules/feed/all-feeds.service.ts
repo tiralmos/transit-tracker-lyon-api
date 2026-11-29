@@ -10,6 +10,7 @@ import {
 import { FeedService } from "./feed.service"
 import {
   FeedProvider,
+  NetworkMap,
   RouteAtStop,
   RouteMap,
   RouteSummary,
@@ -216,6 +217,37 @@ export class AllFeedsService implements FeedProvider {
         ...stop,
         stopId: this.toGlobalId(feedCode, stop.stopId),
       })),
+    }
+  }
+
+  async getNetworkMap(): Promise<NetworkMap> {
+    const maps = await this.onAllProviders(async (feedCode, provider) => {
+      const map = await provider.getNetworkMap?.()
+      if (!map) return { lines: [], stops: [] }
+      return {
+        lines: map.lines.map((line) => ({
+          route: {
+            ...line.route,
+            routeId: this.toGlobalId(feedCode, line.route.routeId),
+          },
+          paths: line.paths.map((path) => ({
+            ...path,
+            stopIds: path.stopIds.map((id) => this.toGlobalId(feedCode, id)),
+            coordinates: path.coordinates.map(
+              ([lon, lat]) => [lon, lat] as [number, number],
+            ),
+          })),
+        })),
+        stops: map.stops.map((stop) => ({
+          ...stop,
+          stopId: this.toGlobalId(feedCode, stop.stopId),
+        })),
+      }
+    })
+
+    return {
+      lines: maps.flatMap((map) => map.lines),
+      stops: maps.flatMap((map) => map.stops),
     }
   }
 

@@ -19,6 +19,8 @@ import { FeedValidationError, SyncLockError } from "../gtfs.errors"
 import { CSV_PARSE_OPTIONS } from "./const"
 import { GtfsValidatorService } from "./gtfs-validator.service"
 import { SyncPostProcessor } from "./interface/sync-post-processor.interface"
+import { LineTracesSyncService } from "./line-traces-sync.service"
+import { BuildRoutePatternsPostProcessor } from "./postprocessors/build-route-patterns"
 import { InterpolateEmptyStopTimesPostProcessor } from "./postprocessors/interpolate-stop-times"
 import { VacuumTablesPostProcessor } from "./postprocessors/vacuum-tables"
 import { getImportMetadataCount } from "./queries/get-import-metadata-count.queries"
@@ -38,6 +40,7 @@ export class GtfsSyncService {
     private readonly gtfsValidatorService: GtfsValidatorService,
     private readonly zipFileService: ZipFileService,
     private readonly db: GtfsDbService,
+    private readonly lineTracesSyncService: LineTracesSyncService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(`${GtfsSyncService.name}[${feedCode}]`)
@@ -104,6 +107,13 @@ export class GtfsSyncService {
   }
 
   async import(opts?: SyncOptions) {
+    await this.importTimetables(opts)
+    // Also when the timetables didn't change: the traces have their own
+    // schedule (and the first sync after an upgrade must fetch them).
+    await this.lineTracesSyncService.syncIfStale(opts?.force ?? false)
+  }
+
+  private async importTimetables(opts?: SyncOptions) {
     const url = this.config.static.url
     this.logger.info({ url }, "Starting import of feed")
 
@@ -246,6 +256,7 @@ export class GtfsSyncService {
 
     const postProcessors: SyncPostProcessor[] = [
       new InterpolateEmptyStopTimesPostProcessor(),
+      new BuildRoutePatternsPostProcessor(),
       new VacuumTablesPostProcessor(),
     ]
 
