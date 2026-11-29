@@ -46,6 +46,8 @@ export const GtfsConfigSchema = z.strictObject({
     .optional(),
   /** GTFS-RT service alerts (disruptions), shown on displays that ask for them */
   rtServiceAlerts: FetchConfigOrUrlSchema.optional(),
+  /** GTFS-RT vehicle positions, for showing a line's vehicles on a map */
+  rtVehiclePositions: FetchConfigOrUrlSchema.optional(),
   /** Paths of the lines in the streets, for drawing them on a map */
   lineTraces: LineTracesConfigSchema.optional(),
 })

@@ -117,14 +117,17 @@ function activeUntil(alert: GtfsRt.IAlert, nowSeconds: number): Date | null {
   return end > 0 ? new Date(end * 1000) : null
 }
 
-/** The active alerts of a decoded feed that concern any of these routes. */
+/**
+ * The active alerts of a decoded feed that concern any of these routes, or
+ * every active alert about a route with null.
+ */
 export function selectServiceAlerts(
   entities: ReadonlyArray<GtfsRt.IFeedEntity>,
-  routeIds: string[],
+  routeIds: string[] | null,
   now: Date,
 ): ServiceAlert[] {
   const nowSeconds = Math.floor(now.getTime() / 1000)
-  const wanted = new Set(routeIds)
+  const wanted = routeIds ? new Set(routeIds) : null
   const alerts: ServiceAlert[] = []
 
   for (const entity of entities) {
@@ -134,7 +137,7 @@ export function selectServiceAlerts(
     const concerned = [
       ...new Set(
         (alert.informedEntity ?? []).flatMap((informed) =>
-          informed.routeId && wanted.has(informed.routeId)
+          informed.routeId && (!wanted || wanted.has(informed.routeId))
             ? [informed.routeId]
             : [],
         ),

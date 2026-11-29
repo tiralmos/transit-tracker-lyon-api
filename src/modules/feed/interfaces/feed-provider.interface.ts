@@ -105,6 +105,25 @@ export interface NetworkMap {
   stops: Stop[]
 }
 
+/** A vehicle of a line, where the real-time feed last saw it */
+export interface Vehicle {
+  vehicleId: string
+  tripId: string | null
+  /** As in the timetables when its trip is known there */
+  directionId: number | null
+  headsign: string | null
+  lat: number
+  lon: number
+  /** Degrees clockwise from north, if known */
+  bearing: number | null
+  /** The stop it is at, or heading to */
+  stopId: string | null
+  /** At that stop now (otherwise on its way to it) */
+  atStop: boolean
+  /** When the feed last heard from it */
+  updatedAt: Date | null
+}
+
 export interface StationStatus {
   stationId: string
   name: string
@@ -124,7 +143,7 @@ export type AlertLevel = "severe" | "warning" | "info"
 
 export interface ServiceAlert {
   alertId: string
-  /** The routes it concerns, among the ones asked for */
+  /** The routes it concerns, among the ones asked for (all of them when listing every alert) */
   routeIds: string[]
   /** Short title, e.g. "Travaux sur les voies" */
   header: string
@@ -183,8 +202,18 @@ export interface FeedProvider {
     stationIds: string[],
   ): Promise<ReadonlyArray<DeepReadonly<StationStatus>>>
 
-  /** Active service alerts that concern any of these routes. */
+  /**
+   * Active service alerts that concern any of these routes, or every active
+   * alert of the feed with null.
+   */
   getServiceAlerts?(
-    routeIds: string[],
+    routeIds: string[] | null,
   ): Promise<ReadonlyArray<DeepReadonly<ServiceAlert>>>
+
+  /**
+   * Where a line's vehicles are now. Empty when the feed has no vehicle
+   * positions.
+   * @throws {RouteNotFoundError} When no route with that ID exists in the feed.
+   */
+  getVehicles?(routeId: string): Promise<ReadonlyArray<DeepReadonly<Vehicle>>>
 }

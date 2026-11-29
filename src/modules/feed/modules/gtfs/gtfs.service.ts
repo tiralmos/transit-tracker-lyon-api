@@ -18,6 +18,7 @@ import type {
   StopRoute,
   SyncOptions,
   TripStop,
+  Vehicle,
 } from "src/modules/feed/interfaces/feed-provider.interface"
 import { DeepReadonly } from "ts-essentials"
 import { RegisterFeedProvider } from "../../decorators/feed-provider.decorator"
@@ -49,6 +50,7 @@ import { listStopsById } from "./queries/list-stops-by-id.queries"
 import { listStopsInArea } from "./queries/list-stops-in-area.queries"
 import { listStops } from "./queries/list-stops.queries"
 import { listStoredRoutePatterns } from "./queries/list-stored-route-patterns.queries"
+import { listTripsById } from "./queries/list-trips-by-id.queries"
 import {
   buildPatterns,
   buildShapes,
@@ -59,6 +61,7 @@ import {
 import { selectServiceAlerts } from "./service-alerts"
 import { GtfsSyncService } from "./sync/gtfs-sync.service"
 import { getImportMetadata } from "./sync/queries/get-import-metadata.queries"
+import { selectVehicles, vehicleTripIds } from "./vehicles"
 
 const TripScheduleRelationship = GtfsRt.TripDescriptor.ScheduleRelationship
 
@@ -88,12 +91,48 @@ export class GtfsService implements FeedProvider {
     this.metricsService.activate()
   }
 
-  async getServiceAlerts(routeIds: string[]): Promise<ServiceAlert[]> {
+  async getServiceAlerts(routeIds: string[] | null): Promise<ServiceAlert[]> {
     const entities = await this.realtimeService.getServiceAlertEntities()
     return selectServiceAlerts(
       entities as GtfsRt.IFeedEntity[],
       routeIds,
       new Date(),
+    )
+  }
+
+  async getVehicles(routeId: string): Promise<Vehicle[]> {
+    const [route] = await getRoute.run({ routeId }, this.db)
+    if (!route) {
+      throw new RouteNotFoundError(routeId)
+    }
+
+    // Every line's vehicles come from one feed: look its trips up once per
+    // refresh, whichever line is asked for
+    const { entities, trips } = await this.cache.cached(
+      "vehiclePositions",
+      async () => {
+        const entities =
+          (await this.realtimeService.getVehiclePositionEntities()) as GtfsRt.IFeedEntity[]
+        const tripIds = vehicleTripIds(entities)
+        const rows =
+          tripIds.length > 0
+            ? await listTripsById.run({ tripIds }, this.db)
+            : []
+        return {
+          value: {
+            entities,
+            trips: Object.fromEntries(rows.map((row) => [row.trip_id, row])),
+          },
+          ttl: ms("10s"),
+        }
+      },
+    )
+
+    return selectVehicles(
+      entities as GtfsRt.IFeedEntity[],
+      routeId,
+      new Map(Object.entries(trips)),
+      this.dateTime.now(),
     )
   }
 

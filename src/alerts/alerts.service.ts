@@ -36,7 +36,8 @@ export interface AlertsUpdate {
 }
 
 export interface AlertsOptions {
-  routeIds: string[]
+  /** null: every alert of every feed */
+  routeIds: string[] | null
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = {

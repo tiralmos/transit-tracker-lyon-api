@@ -234,7 +234,9 @@ The configurator now draws the whole TCL network on its map, with TCL's line log
 3. Check, in a browser:
    - <http://localhost:3001/routes> lists the lines with a `"type"` (1 for metro, 0 for tram, 3 for bus, 7 for funicular).
    - <http://localhost:3001/routes/network> answers with every line; most of them have `"fitted":true` (they follow the streets).
-4. Open the configurator, add a transit row: the map shows the network. Click a line to see its stops, or a station to pick its lines.
+   - <http://localhost:3001/routes/tcl:C3/vehicles> (put one of your lines) lists where its vehicles are now, from gtfsrt-tcl's `/vehicle-positions`. The list is empty at night.
+   - <http://localhost:3001/alerts> lists every current TCL disruption (often an empty list).
+4. Open the configurator, add a transit row: the map shows the network, with a warning sign along disrupted lines and the Vélo'v stations when you zoom in. Click a line to see its stops and its vehicles live, or a station to pick its lines. **Lines near me** lists the stations around you; your browser only shares your location with pages opened on `https://` or `http://localhost`, so on another computer use **Around the map's centre** instead.
 
 If you skip step 2's import, the nightly import does it (the database change makes it import even an unchanged file). Until then the map takes a few more seconds to appear the first time and lines are drawn straight from stop to stop. The line paths are refreshed every week with the nightly import; if Grand Lyon can't be reached, the API keeps the paths it has.
 

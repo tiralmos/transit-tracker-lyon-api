@@ -200,6 +200,55 @@ class RouteMapDto {
   stops!: RouteMapStopDto[]
 }
 
+export class VehicleDto {
+  @ApiProperty({ example: "tcl:VM:SYTRAL:1234" })
+  vehicleId!: string
+
+  @ApiProperty({ nullable: true, type: String })
+  tripId!: string | null
+
+  @ApiProperty({ nullable: true, type: Number })
+  directionId!: number | null
+
+  @ApiProperty({ nullable: true, type: String, example: "Gare de Vaise" })
+  headsign!: string | null
+
+  @ApiProperty({ example: 45.7578 })
+  lat!: number
+
+  @ApiProperty({ example: 4.832 })
+  lon!: number
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: "Degrees clockwise from north",
+  })
+  bearing!: number | null
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "The stop it is at, or heading to",
+  })
+  stopId!: string | null
+
+  @ApiProperty({ description: "At that stop now, rather than on its way" })
+  atStop!: boolean
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: "When the feed last heard from it, in Unix time",
+  })
+  updatedAt!: number | null
+}
+
+export class VehiclesDto {
+  @ApiProperty({ isArray: true, type: VehicleDto })
+  vehicles!: VehicleDto[]
+}
+
 @Controller("routes")
 @UseInterceptors(FeedProviderInterceptor)
 export class RoutesController {
@@ -233,6 +282,33 @@ export class RoutesController {
       response.set("Content-Encoding", "gzip").send(await gzip(body))
     } else {
       response.send(body)
+    }
+  }
+
+  @Get(":routeId/vehicles")
+  @ApiOperation({
+    description:
+      "Where a line's vehicles are now, from the feed's real-time vehicle positions (empty when it has none)",
+  })
+  @ApiParam({ name: "routeId", type: String, example: "tcl:C3" })
+  @ApiOkResponse({ type: VehiclesDto })
+  @ApiNotFoundResponse({ description: "No such route" })
+  async getVehicles(
+    @InjectFeedProvider() provider: FeedProvider,
+    @Param("routeId") routeId: string,
+  ): Promise<VehiclesDto> {
+    const vehicles = (await provider.getVehicles?.(routeId)) ?? []
+    return {
+      vehicles: vehicles.map((vehicle) => ({
+        ...vehicle,
+        // GTFS-RT positions are 32-bit floats: drop the noise digits
+        lat: Math.round(vehicle.lat * 1e6) / 1e6,
+        lon: Math.round(vehicle.lon * 1e6) / 1e6,
+        bearing: vehicle.bearing === null ? null : Math.round(vehicle.bearing),
+        updatedAt: vehicle.updatedAt
+          ? Math.floor(new Date(vehicle.updatedAt).getTime() / 1000)
+          : null,
+      })),
     }
   }
 
