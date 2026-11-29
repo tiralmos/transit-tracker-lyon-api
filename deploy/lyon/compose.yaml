@@ -42,6 +42,16 @@ services:
                   Authorization: "Basic ${GRANDLYON_BASIC_AUTH:?Set GRANDLYON_BASIC_AUTH in deploy/lyon/.env}"
               rtTripUpdates:
                 url: http://gtfsrt-tcl:3000/trip-updates
+              # Where the vehicles are, for the configurator's map
+              rtVehiclePositions:
+                url: http://gtfsrt-tcl:3000/vehicle-positions
+              # Paths of the lines in the streets, for the configurator's map
+              # (TCL's GTFS has none). Open data from Grand Lyon, refreshed
+              # weekly; the credentials are only sent if it asks for them.
+              lineTraces:
+                url: https://data.grandlyon.com/geoserver/sytral/ows
+                headers:
+                  Authorization: "Basic ${GRANDLYON_BASIC_AUTH:?Set GRANDLYON_BASIC_AUTH in deploy/lyon/.env}"
     ports:
       # Published on every network interface so the ESP on your Wi-Fi can reach it.
       - "3000:3000"

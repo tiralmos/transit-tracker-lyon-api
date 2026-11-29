@@ -43,6 +43,15 @@ export class AlertsDto {
 export class AlertsController {
   constructor(private readonly alertsService: AlertsService) {}
 
+  @Get()
+  @ApiOperation({
+    description: "Every active service alert about a line, in every feed",
+  })
+  @ApiOkResponse({ type: AlertsDto })
+  listAlerts(): Promise<AlertsDto> {
+    return this.alertsService.getAlerts({ routeIds: null })
+  }
+
   @Get(":routeIds")
   @ApiOperation({
     description: "Active service alerts (disruptions) for a list of routes",

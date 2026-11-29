@@ -21,6 +21,21 @@ export async function setupFakeGtfsServer() {
 
   let currentTripUpdates: GtfsRt.ITripUpdate[] = []
   let simulateTripUpdatesFailure = false
+  let currentVehicles: GtfsRt.IVehiclePosition[] = []
+  let currentAlerts: GtfsRt.IAlert[] = []
+
+  function feedMessage(entity: GtfsRt.IFeedEntity[]) {
+    return GtfsRt.FeedMessage.encode(
+      new GtfsRt.FeedMessage({
+        header: {
+          gtfsRealtimeVersion: "2.0",
+          incrementality: GtfsRt.FeedHeader.Incrementality.FULL_DATASET,
+          timestamp: Math.floor(Date.now() / 1000),
+        },
+        entity,
+      }),
+    ).finish()
+  }
 
   gtfsServerApp.get("/feeds/:feedName.zip", (req, res) => {
     res.setHeader("Content-Type", "application/zip")
@@ -58,6 +73,24 @@ export async function setupFakeGtfsServer() {
     res.status(200).send(GtfsRt.FeedMessage.encode(message).finish())
   })
 
+  gtfsServerApp.get("/gtfs-rt/vehicle-positions", (_, res) => {
+    res.setHeader("Content-Type", "application/x-protobuf")
+    res.send(
+      feedMessage(
+        currentVehicles.map((vehicle, idx) => ({ id: `v${idx}`, vehicle })),
+      ),
+    )
+  })
+
+  gtfsServerApp.get("/gtfs-rt/service-alerts", (_, res) => {
+    res.setHeader("Content-Type", "application/x-protobuf")
+    res.send(
+      feedMessage(
+        currentAlerts.map((alert, idx) => ({ id: `a${idx}`, alert })),
+      ),
+    )
+  })
+
   const server = await new Promise<Server>((resolve, reject) => {
     const server = gtfsServerApp.listen(3123, (err) => {
       if (err) {
@@ -75,6 +108,12 @@ export async function setupFakeGtfsServer() {
   return {
     server,
     setTripUpdates,
+    setVehicles: (vehicles: GtfsRt.IVehiclePosition[]) => {
+      currentVehicles = vehicles
+    },
+    setAlerts: (alerts: GtfsRt.IAlert[]) => {
+      currentAlerts = alerts
+    },
     setSimulateTripUpdatesFailure: (simulate: boolean) => {
       simulateTripUpdatesFailure = simulate
     },

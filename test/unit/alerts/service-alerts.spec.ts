@@ -89,6 +89,24 @@ describe("selectServiceAlerts", () => {
     })
     expect(alerts[1].activeUntil).toEqual(new Date((1795000000 + 60) * 1000))
   })
+
+  it("keeps every active alert about a route with null", () => {
+    const alerts = selectServiceAlerts(
+      [
+        entity("1", ["C3", "C13"]),
+        entity("2", ["T1"]),
+        entity("3", ["C3"], [{ start: 1795000000 + 3600 }]),
+        entity("4", []),
+      ],
+      null,
+      NOW,
+    )
+
+    expect(alerts.map((a) => [a.alertId, a.routeIds])).toEqual([
+      ["1", ["C3", "C13"]],
+      ["2", ["T1"]],
+    ])
+  })
 })
 
 describe("displayText", () => {

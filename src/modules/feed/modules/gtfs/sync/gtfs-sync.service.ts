@@ -19,6 +19,8 @@ import { FeedValidationError, SyncLockError } from "../gtfs.errors"
 import { CSV_PARSE_OPTIONS } from "./const"
 import { GtfsValidatorService } from "./gtfs-validator.service"
 import { SyncPostProcessor } from "./interface/sync-post-processor.interface"
+import { LineTracesSyncService } from "./line-traces-sync.service"
+import { BuildRoutePatternsPostProcessor } from "./postprocessors/build-route-patterns"
 import { InterpolateEmptyStopTimesPostProcessor } from "./postprocessors/interpolate-stop-times"
 import { VacuumTablesPostProcessor } from "./postprocessors/vacuum-tables"
 import { getImportMetadataCount } from "./queries/get-import-metadata-count.queries"
@@ -38,6 +40,7 @@ export class GtfsSyncService {
     private readonly gtfsValidatorService: GtfsValidatorService,
     private readonly zipFileService: ZipFileService,
     private readonly db: GtfsDbService,
+    private readonly lineTracesSyncService: LineTracesSyncService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(`${GtfsSyncService.name}[${feedCode}]`)
@@ -104,6 +107,13 @@ export class GtfsSyncService {
   }
 
   async import(opts?: SyncOptions) {
+    await this.importTimetables(opts)
+    // Also when the timetables didn't change: the traces have their own
+    // schedule (and the first sync after an upgrade must fetch them).
+    await this.lineTracesSyncService.syncIfStale(opts?.force ?? false)
+  }
+
+  private async importTimetables(opts?: SyncOptions) {
     const url = this.config.static.url
     this.logger.info({ url }, "Starting import of feed")
 
@@ -233,6 +243,7 @@ export class GtfsSyncService {
         client,
         path.join(directory, "frequencies.txt"),
       )
+      await this.importShapes(client, path.join(directory, "shapes.txt"))
 
       this.logger.info("Committing changes to database")
     })
@@ -245,6 +256,7 @@ export class GtfsSyncService {
 
     const postProcessors: SyncPostProcessor[] = [
       new InterpolateEmptyStopTimesPostProcessor(),
+      new BuildRoutePatternsPostProcessor(),
       new VacuumTablesPostProcessor(),
     ]
 
@@ -510,6 +522,9 @@ export class GtfsSyncService {
       route_short_name: row.route_short_name,
       route_long_name: row.route_long_name,
       route_color: row.route_color,
+      route_text_color: row.route_text_color,
+      route_type: row.route_type,
+      route_sort_order: row.route_sort_order,
     }))
   }
 
@@ -545,6 +560,16 @@ export class GtfsSyncService {
       trip_id: row.trip_id,
       trip_headsign: row.trip_headsign,
       direction_id: row.direction_id,
+      shape_id: row.shape_id,
+    }))
+  }
+
+  private importShapes(client: PoolClient, shapesPath: string): Promise<void> {
+    return this.importGtfsFile(client, "shapes", shapesPath, (row) => ({
+      shape_id: row.shape_id,
+      shape_pt_lat: row.shape_pt_lat,
+      shape_pt_lon: row.shape_pt_lon,
+      shape_pt_sequence: row.shape_pt_sequence,
     }))
   }
 

@@ -126,6 +126,50 @@ CREATE TABLE public.import_metadata (
 
 
 --
+-- Name: line_traces; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.line_traces (
+    feed_code text NOT NULL,
+    line text NOT NULL,
+    direction text,
+    family text,
+    name text,
+    color text,
+    origin text,
+    destination text,
+    coordinates jsonb NOT NULL
+);
+
+
+--
+-- Name: line_traces_metadata; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.line_traces_metadata (
+    feed_code text NOT NULL,
+    synced_at timestamp with time zone NOT NULL,
+    trace_count integer NOT NULL
+);
+
+
+--
+-- Name: route_patterns; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.route_patterns (
+    feed_code text NOT NULL,
+    route_id text NOT NULL,
+    direction_id integer,
+    stop_ids text[] NOT NULL,
+    trip_count integer NOT NULL,
+    shape_id text,
+    headsign text
+)
+PARTITION BY LIST (feed_code);
+
+
+--
 -- Name: routes; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -135,7 +179,10 @@ CREATE TABLE public.routes (
     agency_id text DEFAULT public.default_agency_id() NOT NULL,
     route_short_name text,
     route_long_name text,
-    route_color text
+    route_color text,
+    route_type integer,
+    route_text_color text,
+    route_sort_order integer
 )
 PARTITION BY LIST (feed_code);
 
@@ -147,6 +194,20 @@ PARTITION BY LIST (feed_code);
 CREATE TABLE public.schema_migrations (
     version character varying NOT NULL
 );
+
+
+--
+-- Name: shapes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.shapes (
+    feed_code text NOT NULL,
+    shape_id text,
+    shape_pt_lat double precision,
+    shape_pt_lon double precision,
+    shape_pt_sequence integer
+)
+PARTITION BY LIST (feed_code);
 
 
 --
@@ -201,7 +262,8 @@ CREATE TABLE public.trips (
     route_id text,
     service_id text,
     trip_headsign text,
-    direction_id integer
+    direction_id integer,
+    shape_id text
 )
 PARTITION BY LIST (feed_code);
 
@@ -244,6 +306,14 @@ ALTER TABLE ONLY public.frequencies
 
 ALTER TABLE ONLY public.import_metadata
     ADD CONSTRAINT import_metadata_pkey PRIMARY KEY (feed_code);
+
+
+--
+-- Name: line_traces_metadata line_traces_metadata_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.line_traces_metadata
+    ADD CONSTRAINT line_traces_metadata_pkey PRIMARY KEY (feed_code);
 
 
 --
@@ -337,10 +407,31 @@ CREATE INDEX idx_trips_route_service ON ONLY public.trips USING btree (route_id,
 
 
 --
+-- Name: line_traces_feed_code_line_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX line_traces_feed_code_line_idx ON public.line_traces USING btree (feed_code, line);
+
+
+--
+-- Name: route_patterns_route_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX route_patterns_route_id_idx ON ONLY public.route_patterns USING btree (route_id);
+
+
+--
 -- Name: routes_route_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX routes_route_id_idx ON ONLY public.routes USING btree (route_id);
+
+
+--
+-- Name: shapes_shape_id_sequence_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX shapes_shape_id_sequence_idx ON ONLY public.shapes USING btree (shape_id, shape_pt_sequence);
 
 
 --
@@ -459,4 +550,6 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20251118045713'),
     ('20251120062000'),
     ('20260331100000'),
-    ('20260331100001');
+    ('20260331100001'),
+    ('20261129100000'),
+    ('20261129130000');

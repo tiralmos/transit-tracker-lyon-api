@@ -304,6 +304,82 @@ describe("AllFeedsService", () => {
     })
   })
 
+  describe("listRoutes", () => {
+    it("lists the routes of every feed with global IDs", async () => {
+      const route = {
+        routeId: "C3",
+        name: "C3",
+        longName: null,
+        color: "E2001A",
+        textColor: "FFFFFF",
+        type: 3,
+        sortOrder: null,
+      }
+      mockFeedProvider1.listRoutes = vi.fn().mockResolvedValue([route])
+      // A provider without lines (e.g. bike share)
+      ;(mockFeedProvider2 as Partial<FeedProvider>).listRoutes = undefined
+
+      const result = await allFeedsService.listRoutes()
+
+      expect(result).toEqual([{ ...route, routeId: "feed1:C3" }])
+    })
+  })
+
+  describe("getRouteMap", () => {
+    it("asks the route's feed and returns global IDs", async () => {
+      mockFeedProvider2.getRouteMap = vi.fn().mockResolvedValue({
+        route: {
+          routeId: "T1",
+          name: "T1",
+          longName: null,
+          color: null,
+          textColor: null,
+          type: 0,
+          sortOrder: null,
+        },
+        patterns: [
+          {
+            patternId: "0-0",
+            directionId: 0,
+            headsign: "IUT Feyssine",
+            tripCount: 4,
+            stopIds: ["s1", "s2"],
+            shape: [
+              [4.8, 45.7],
+              [4.81, 45.71],
+            ],
+          },
+        ],
+        stops: [
+          { stopId: "s1", stopCode: null, name: "A", lat: 45.7, lon: 4.8 },
+          { stopId: "s2", stopCode: null, name: "B", lat: 45.71, lon: 4.81 },
+        ],
+      })
+
+      const result = await allFeedsService.getRouteMap("feed2:T1")
+
+      expect(mockFeedProvider2.getRouteMap).toHaveBeenCalledWith("T1")
+      expect(result.route.routeId).toBe("feed2:T1")
+      expect(result.patterns[0].stopIds).toEqual(["feed2:s1", "feed2:s2"])
+      expect(result.patterns[0].shape).toEqual([
+        [4.8, 45.7],
+        [4.81, 45.71],
+      ])
+      expect(result.stops.map((s) => s.stopId)).toEqual([
+        "feed2:s1",
+        "feed2:s2",
+      ])
+    })
+
+    it("fails for a feed without line maps", async () => {
+      ;(mockFeedProvider1 as Partial<FeedProvider>).getRouteMap = undefined
+
+      await expect(allFeedsService.getRouteMap("feed1:X")).rejects.toThrow(
+        "Feed feed1 has no line maps",
+      )
+    })
+  })
+
   describe("getAgencyBounds", () => {
     it("should combine bounds from all feed providers", async () => {
       // Arrange

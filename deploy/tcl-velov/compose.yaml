@@ -53,6 +53,16 @@ services:
               # Disruptions, for displays that turn on alerts
               rtServiceAlerts:
                 url: http://gtfsrt-tcl:3000/service-alerts
+              # Where the vehicles are, for the configurator's map
+              rtVehiclePositions:
+                url: http://gtfsrt-tcl:3000/vehicle-positions
+              # Paths of the lines in the streets, for the configurator's map
+              # (TCL's GTFS has none). Open data from Grand Lyon, refreshed
+              # weekly; the credentials are only sent if it asks for them.
+              lineTraces:
+                url: https://data.grandlyon.com/geoserver/sytral/ows
+                headers:
+                  Authorization: "Basic ${GRANDLYON_BASIC_AUTH:?Set GRANDLYON_BASIC_AUTH in deploy/tcl-velov/.env}"
           velov:
             name: Vélo'v
             description: Lyon, France

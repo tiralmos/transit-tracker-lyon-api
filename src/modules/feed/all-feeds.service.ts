@@ -5,16 +5,21 @@ import {
   FeedProviderNotFoundError,
   InvalidGlobalIdError,
   MismatchedFeedCodeError,
+  RouteMapNotSupportedError,
 } from "./feed.errors"
 import { FeedService } from "./feed.service"
 import {
   FeedProvider,
+  NetworkMap,
   RouteAtStop,
+  RouteMap,
+  RouteSummary,
   ServiceAlert,
   StationStatus,
   Stop,
   StopRoute,
   TripStop,
+  Vehicle,
 } from "./interfaces/feed-provider.interface"
 
 type GlobalId = `${string}:${string}`
@@ -171,6 +176,82 @@ export class AllFeedsService implements FeedProvider {
     ).then((results) => results.flat())
   }
 
+  async listRoutes(): Promise<RouteSummary[]> {
+    const routesByFeed = await this.onAllProviders(
+      async (feedCode, provider) => {
+        const routes = (await provider.listRoutes?.()) ?? []
+        return routes.map((route) => ({
+          ...route,
+          routeId: this.toGlobalId(feedCode, route.routeId),
+        }))
+      },
+    )
+
+    return routesByFeed.flat()
+  }
+
+  async getRouteMap(routeId: string): Promise<RouteMap> {
+    const {
+      feedCode,
+      feedProvider,
+      id: routeIdWithoutFeed,
+    } = this.fromGlobalId(routeId)
+
+    if (!feedProvider.getRouteMap) {
+      throw new RouteMapNotSupportedError(feedCode)
+    }
+
+    const map = await feedProvider.getRouteMap(routeIdWithoutFeed)
+    return {
+      route: {
+        ...map.route,
+        routeId: this.toGlobalId(feedCode, map.route.routeId),
+      },
+      patterns: map.patterns.map((pattern) => ({
+        ...pattern,
+        stopIds: pattern.stopIds.map((id) => this.toGlobalId(feedCode, id)),
+        shape: pattern.shape
+          ? pattern.shape.map(([lon, lat]) => [lon, lat] as [number, number])
+          : null,
+      })),
+      stops: map.stops.map((stop) => ({
+        ...stop,
+        stopId: this.toGlobalId(feedCode, stop.stopId),
+      })),
+    }
+  }
+
+  async getNetworkMap(): Promise<NetworkMap> {
+    const maps = await this.onAllProviders(async (feedCode, provider) => {
+      const map = await provider.getNetworkMap?.()
+      if (!map) return { lines: [], stops: [] }
+      return {
+        lines: map.lines.map((line) => ({
+          route: {
+            ...line.route,
+            routeId: this.toGlobalId(feedCode, line.route.routeId),
+          },
+          paths: line.paths.map((path) => ({
+            ...path,
+            stopIds: path.stopIds.map((id) => this.toGlobalId(feedCode, id)),
+            coordinates: path.coordinates.map(
+              ([lon, lat]) => [lon, lat] as [number, number],
+            ),
+          })),
+        })),
+        stops: map.stops.map((stop) => ({
+          ...stop,
+          stopId: this.toGlobalId(feedCode, stop.stopId),
+        })),
+      }
+    })
+
+    return {
+      lines: maps.flatMap((map) => map.lines),
+      stops: maps.flatMap((map) => map.stops),
+    }
+  }
+
   async getStationStatuses(stationIds: string[]): Promise<StationStatus[]> {
     const parsedIds = stationIds.map((stationId) =>
       this.fromGlobalId(stationId),
@@ -205,7 +286,38 @@ export class AllFeedsService implements FeedProvider {
     )
   }
 
-  async getServiceAlerts(routeIds: string[]): Promise<ServiceAlert[]> {
+  /** Every active alert about a line, in every feed */
+  async listServiceAlerts(): Promise<ServiceAlert[]> {
+    const alertsByFeed = await this.onAllProviders(
+      async (feedCode, provider) => {
+        const alerts = (await provider.getServiceAlerts?.(null)) ?? []
+        return alerts.map((alert) => ({
+          ...alert,
+          alertId: this.toGlobalId(feedCode, alert.alertId),
+          routeIds: alert.routeIds.map((id) => this.toGlobalId(feedCode, id)),
+        }))
+      },
+    )
+    return alertsByFeed.flat()
+  }
+
+  /** @throws {RouteNotFoundError} */
+  async getVehicles(routeId: string): Promise<Vehicle[]> {
+    const { feedCode, id, feedProvider } = this.fromGlobalId(routeId)
+    const vehicles = (await feedProvider.getVehicles?.(id)) ?? []
+    return vehicles.map((vehicle) => ({
+      ...vehicle,
+      vehicleId: this.toGlobalId(feedCode, vehicle.vehicleId),
+      tripId: vehicle.tripId ? this.toGlobalId(feedCode, vehicle.tripId) : null,
+      stopId: vehicle.stopId ? this.toGlobalId(feedCode, vehicle.stopId) : null,
+    }))
+  }
+
+  async getServiceAlerts(routeIds: string[] | null): Promise<ServiceAlert[]> {
+    if (!routeIds) {
+      return this.listServiceAlerts()
+    }
+
     const parsedIds = routeIds.map((routeId) => this.fromGlobalId(routeId))
 
     const alertsByFeed = await Promise.all(

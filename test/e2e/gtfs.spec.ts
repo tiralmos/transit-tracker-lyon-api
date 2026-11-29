@@ -165,6 +165,237 @@ describe("GTFS E2E test", () => {
     expect(response.body).toMatchSnapshot()
   })
 
+  test("GET /routes", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/routes")
+      .expect("Content-Type", /json/)
+      .expect(200)
+
+    const ab = response.body.find((r: any) => r.routeId === "testfeed:AB")
+    expect(ab).toEqual({
+      routeId: "testfeed:AB",
+      name: "10",
+      longName: "Airport - Bullfrog",
+      color: null,
+      textColor: null,
+      type: 3,
+      sortOrder: null,
+    })
+
+    // Lines are listed for every feed that has them
+    expect(
+      response.body.some((r: any) => r.routeId.startsWith("testfeed2:")),
+    ).toBe(true)
+  })
+
+  test("GET /routes/:routeId/map", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/routes/testfeed:AAMV/map")
+      .expect("Content-Type", /json/)
+      .expect(200)
+
+    expect(response.body.route.routeId).toBe("testfeed:AAMV")
+    // AAMV1 and AAMV3 follow the same stops: one pattern with 2 trips
+    expect(response.body.patterns).toEqual([
+      {
+        patternId: "0-0",
+        directionId: 0,
+        headsign: "to Amargosa Valley",
+        tripCount: 2,
+        stopIds: ["testfeed:BEATTY_AIRPORT", "testfeed:AMV"],
+        shape: null,
+      },
+      {
+        patternId: "1-0",
+        directionId: 1,
+        headsign: "to Airport",
+        tripCount: 2,
+        stopIds: ["testfeed:AMV", "testfeed:BEATTY_AIRPORT"],
+        shape: null,
+      },
+    ])
+    expect(response.body.stops.map((s: any) => s.stopId).sort()).toEqual([
+      "testfeed:AMV",
+      "testfeed:BEATTY_AIRPORT",
+    ])
+    const amv = response.body.stops.find(
+      (s: any) => s.stopId === "testfeed:AMV",
+    )
+    expect(amv.name).toBe("Amargosa Valley (Demo)")
+    expect(amv.lat).toBeCloseTo(36.641496, 4)
+    expect(amv.lon).toBeCloseTo(-116.40094, 4)
+  })
+
+  test("GET /routes/:routeId/map uses the feed's shapes", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/routes/testfeed:AB/map")
+      .expect(200)
+
+    const [toBullfrog, toAirport] = response.body.patterns
+    expect(toBullfrog.directionId).toBe(0)
+    expect(toBullfrog.shape).toEqual([
+      [1, 1],
+      [4, 2],
+      [9, 3],
+      [16, 4],
+    ])
+    // AB2 has no shape_id
+    expect(toAirport.directionId).toBe(1)
+    expect(toAirport.shape).toBeNull()
+  })
+
+  test("GET /routes/network", async () => {
+    const response = await request(app.getHttpServer())
+      .get("/routes/network")
+      .set("Accept-Encoding", "gzip")
+      .expect("Content-Type", /json/)
+      .expect("Content-Encoding", "gzip")
+      .expect(200)
+
+    const ab = response.body.lines.find(
+      (line: any) => line.route.routeId === "testfeed:AB",
+    )
+    expect(ab.route.name).toBeTruthy()
+    // One path per direction: the feed's shape where the trip has one,
+    // straight from stop to stop otherwise
+    const [toBullfrog, toAirport] = ab.paths
+    expect(toBullfrog).toMatchObject({ directionId: 0, fitted: true })
+    expect(toBullfrog.coordinates).toEqual([
+      [1, 1],
+      [4, 2],
+      [9, 3],
+      [16, 4],
+    ])
+    expect(toAirport).toMatchObject({ directionId: 1, fitted: false })
+    expect(toAirport.coordinates).toHaveLength(toAirport.stopIds.length)
+
+    // Every stop on a path is listed, with global IDs
+    const stopIds = new Set(response.body.stops.map((stop: any) => stop.stopId))
+    for (const line of response.body.lines) {
+      for (const path of line.paths) {
+        for (const stopId of path.stopIds) {
+          expect(stopIds.has(stopId)).toBe(true)
+        }
+      }
+    }
+  })
+
+  test("GET /routes/:routeId/vehicles", async () => {
+    const now = new Date("2026-11-29T12:00:00Z")
+    const seconds = Math.floor(now.getTime() / 1000)
+    mockDateTimeNow.mockReturnValue(now)
+    fakeGtfs.setVehicles([
+      // On AB1: direction and headsign come from the timetables
+      {
+        vehicle: { id: "bus-1" },
+        trip: { tripId: "AB1", directionId: 1 },
+        position: { latitude: 36.9, longitude: -116.75, bearing: 450 },
+        stopId: "BULLFROG",
+        currentStatus: GtfsRt.VehiclePosition.VehicleStopStatus.STOPPED_AT,
+        timestamp: seconds - 20,
+      },
+      // A trip the timetables don't know: the feed's route and direction
+      {
+        vehicle: { id: "bus-2" },
+        trip: { tripId: "EXTRA", routeId: "AB", directionId: 1 },
+        position: { latitude: 36.8, longitude: -116.7 },
+        timestamp: seconds - 30,
+      },
+      // Another line
+      {
+        vehicle: { id: "bus-3" },
+        trip: { tripId: "AAMV1" },
+        position: { latitude: 36.6, longitude: -116.4 },
+        timestamp: seconds,
+      },
+      // Not heard from for an hour
+      {
+        vehicle: { id: "bus-4" },
+        trip: { tripId: "AB2" },
+        position: { latitude: 36.7, longitude: -116.6 },
+        timestamp: seconds - 3600,
+      },
+    ])
+
+    try {
+      const response = await request(app.getHttpServer())
+        .get("/routes/testfeed:AB/vehicles")
+        .expect(200)
+
+      expect(response.body.vehicles).toEqual([
+        {
+          vehicleId: "testfeed:bus-1",
+          tripId: "testfeed:AB1",
+          directionId: 0,
+          headsign: "to Bullfrog",
+          lat: expect.closeTo(36.9, 4),
+          lon: expect.closeTo(-116.75, 4),
+          bearing: 90,
+          stopId: "testfeed:BULLFROG",
+          atStop: true,
+          updatedAt: seconds - 20,
+        },
+        {
+          vehicleId: "testfeed:bus-2",
+          tripId: "testfeed:EXTRA",
+          directionId: 1,
+          headsign: null,
+          lat: expect.closeTo(36.8, 4),
+          lon: expect.closeTo(-116.7, 4),
+          bearing: null,
+          stopId: null,
+          atStop: false,
+          updatedAt: seconds - 30,
+        },
+      ])
+
+      await request(app.getHttpServer())
+        .get("/routes/testfeed:NOPE/vehicles")
+        .expect(404)
+    } finally {
+      fakeGtfs.setVehicles([])
+      mockDateTimeNow.mockReset()
+    }
+  })
+
+  test("GET /alerts lists every active alert", async () => {
+    fakeGtfs.setAlerts([
+      {
+        informedEntity: [{ routeId: "AB" }, { stopId: "BULLFROG" }],
+        headerText: { translation: [{ text: "Ligne déviée", language: "fr" }] },
+        descriptionText: {
+          translation: [{ text: "Travaux rue X.", language: "fr" }],
+        },
+      },
+      {
+        informedEntity: [{ stopId: "AMV" }],
+        headerText: { translation: [{ text: "Arrêt fermé" }] },
+      },
+    ])
+
+    try {
+      const response = await request(app.getHttpServer())
+        .get("/alerts")
+        .expect(200)
+
+      expect(response.body.alerts).toEqual([
+        expect.objectContaining({
+          routeIds: ["testfeed:AB"],
+          level: "warning",
+          header: "Ligne déviée",
+        }),
+      ])
+    } finally {
+      fakeGtfs.setAlerts([])
+    }
+  })
+
+  test("GET /routes/:routeId/map with an unknown route", async () => {
+    await request(app.getHttpServer())
+      .get("/routes/testfeed:NOPE/map")
+      .expect(404)
+  })
+
   describe("GET /schedule/:routeStopPairs", () => {
     beforeEach(() => {
       mockDateTimeNow.mockReturnValue(new Date("2008-01-04T13:30:00Z"))

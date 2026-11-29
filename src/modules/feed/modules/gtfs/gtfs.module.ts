@@ -10,6 +10,7 @@ import { GtfsRealtimeService } from "./gtfs-realtime.service"
 import { GtfsService } from "./gtfs.service"
 import { GtfsSyncService } from "./sync/gtfs-sync.service"
 import { GtfsValidatorService } from "./sync/gtfs-validator.service"
+import { LineTracesSyncService } from "./sync/line-traces-sync.service"
 import { WebResourceService } from "./sync/web-resource.service"
 import { ZipFileService } from "./sync/zip-file.service"
 
@@ -23,6 +24,7 @@ import { ZipFileService } from "./sync/zip-file.service"
     GtfsRealtimeService,
     GtfsValidatorService,
     GtfsSyncService,
+    LineTracesSyncService,
     GtfsMetricsService,
     {
       provide: PG_POOL,

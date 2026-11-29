@@ -45,3 +45,19 @@ export class StopNotFoundError extends DomainError {
     super(`Stop ${stopId} not found`, { stopId })
   }
 }
+
+export class RouteNotFoundError extends DomainError {
+  readonly kind = "notFound"
+
+  constructor(readonly routeId: string) {
+    super(`Route ${routeId} not found`, { routeId })
+  }
+}
+
+export class RouteMapNotSupportedError extends DomainError {
+  readonly kind = "notImplemented"
+
+  constructor(readonly feedCode: string) {
+    super(`Feed ${feedCode} has no line maps`, { feedCode })
+  }
+}
