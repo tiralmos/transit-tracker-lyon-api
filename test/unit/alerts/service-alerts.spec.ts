@@ -1,6 +1,9 @@
 import { transit_realtime as GtfsRt } from "gtfs-realtime-bindings"
+import protobuf from "protobufjs/minimal"
 import { displayText } from "src/alerts/alerts.service"
+import { decodeImpactPeriods } from "src/modules/feed/modules/gtfs/decode-impact-periods"
 import {
+  AlertWithImpact,
   classifyAlert,
   selectServiceAlerts,
 } from "src/modules/feed/modules/gtfs/service-alerts"
@@ -106,6 +109,141 @@ describe("selectServiceAlerts", () => {
       ["1", ["C3", "C13"]],
       ["2", ["T1"]],
     ])
+  })
+
+  describe("with impact periods", () => {
+    const HOUR = 3600
+    const now = 1795000000
+    const withImpact = (
+      id: string,
+      impactPeriod: GtfsRt.ITimeRange[],
+    ): GtfsRt.IFeedEntity => {
+      const e = entity(id, ["C3"], [{ start: now - 24 * HOUR }])
+      ;(e.alert as AlertWithImpact).impactPeriod = impactPeriod
+      return e
+    }
+
+    it("tells disruptions in effect from announced ones", () => {
+      const alerts = selectServiceAlerts(
+        [
+          withImpact("now", [{ start: now - HOUR, end: now + HOUR }]),
+          withImpact("tomorrow", [
+            { start: now + 20 * HOUR, end: now + 30 * HOUR },
+            { start: now + 44 * HOUR, end: now + 54 * HOUR },
+          ]),
+          withImpact("over", [{ start: now - 5 * HOUR, end: now - HOUR }]),
+          entity("no-impact", ["C3"]),
+        ],
+        ["C3"],
+        NOW,
+      )
+
+      expect(alerts.map((a) => a.alertId)).toEqual([
+        "now",
+        "tomorrow",
+        "no-impact",
+      ])
+      expect(alerts[0]).toMatchObject({
+        upcoming: false,
+        startsAt: null,
+        activeUntil: new Date((now + HOUR) * 1000),
+      })
+      expect(alerts[1]).toMatchObject({
+        upcoming: true,
+        startsAt: new Date((now + 20 * HOUR) * 1000),
+        activeUntil: new Date((now + 30 * HOUR) * 1000),
+      })
+      expect(alerts[2]).toMatchObject({ upcoming: false, startsAt: null })
+    })
+
+    it("is in effect during any of its periods (night works)", () => {
+      const [alert] = selectServiceAlerts(
+        [
+          withImpact("nights", [
+            { start: now - 25 * HOUR, end: now - 17 * HOUR },
+            { start: now - HOUR, end: now + 7 * HOUR },
+          ]),
+        ],
+        ["C3"],
+        NOW,
+      )
+      expect(alert.upcoming).toBe(false)
+    })
+
+    it("still needs the alert to be published", () => {
+      const e = withImpact("later", [{ start: now + HOUR }])
+      e.alert!.activePeriod = [{ start: now + HOUR }]
+      expect(selectServiceAlerts([e], ["C3"], NOW)).toEqual([])
+    })
+  })
+})
+
+describe("decodeImpactPeriods", () => {
+  // Alert.impact_period (3) is newer than the bindings: write it by hand
+  function feed(): Uint8Array {
+    const range = (start: number, end?: number) => {
+      const w = protobuf.Writer.create()
+        .uint32((1 << 3) | 0)
+        .uint64(start)
+      if (end !== undefined) w.uint32((2 << 3) | 0).uint64(end)
+      return w.finish()
+    }
+    const alert = protobuf.Writer.create()
+      .uint32((1 << 3) | 2)
+      .bytes(range(1794900000))
+      .uint32((3 << 3) | 2)
+      .bytes(range(1795072000, 1795108000))
+      .uint32((3 << 3) | 2)
+      .bytes(range(1795158400))
+      .uint32((5 << 3) | 2)
+      .bytes(
+        // EntitySelector.route_id (2)
+        protobuf.Writer.create()
+          .uint32((2 << 3) | 2)
+          .string("C3")
+          .finish(),
+      )
+      .finish()
+    const withImpact = protobuf.Writer.create()
+      .uint32((1 << 3) | 2)
+      .string("a1")
+      .uint32((5 << 3) | 2)
+      .bytes(alert)
+      .finish()
+    const withoutImpact = GtfsRt.FeedEntity.encode({
+      id: "a2",
+      alert: { informedEntity: [{ routeId: "T1" }] },
+    }).finish()
+    const header = GtfsRt.FeedHeader.encode({
+      gtfsRealtimeVersion: "2.0",
+    }).finish()
+    return protobuf.Writer.create()
+      .uint32((1 << 3) | 2)
+      .bytes(header)
+      .uint32((2 << 3) | 2)
+      .bytes(withImpact)
+      .uint32((2 << 3) | 2)
+      .bytes(withoutImpact)
+      .finish()
+  }
+
+  it("reads each alert's impact periods by entity id", () => {
+    const periods = decodeImpactPeriods(feed())
+    expect([...periods.entries()]).toEqual([
+      ["a1", [{ start: 1795072000, end: 1795108000 }, { start: 1795158400 }]],
+    ])
+  })
+
+  it("leaves the rest of the alert to the bindings", () => {
+    const message = GtfsRt.FeedMessage.decode(feed())
+    expect(message.entity.map((e) => e.id)).toEqual(["a1", "a2"])
+    expect(message.entity[0].alert?.informedEntity?.[0].routeId).toBe("C3")
+  })
+
+  it("keeps what it read from a truncated feed", () => {
+    const data = feed()
+    const periods = decodeImpactPeriods(data.slice(0, data.length - 3))
+    expect(periods.get("a1")).toHaveLength(2)
   })
 })
 

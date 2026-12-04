@@ -149,7 +149,14 @@ export interface ServiceAlert {
   header: string
   description: string
   level: AlertLevel
-  /** When it stops being active, if known */
+  /**
+   * True when the disruption is announced but has not started yet (the feed
+   * publishes it ahead of time); false when it is in effect now
+   */
+  upcoming: boolean
+  /** When an upcoming disruption starts; null when it is in effect */
+  startsAt: Date | null
+  /** When it stops (the current, or for upcoming ones the next, period), if known */
   activeUntil: Date | null
 }
 
