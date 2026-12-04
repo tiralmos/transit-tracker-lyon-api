@@ -186,6 +186,16 @@ The configurator is at **<http://localhost:8080>** (use `localhost`, not the IP:
 
 The display shows "Loading..." for a few seconds, then your rows. Departures update in real time; bike numbers about every 30 seconds.
 
+## Managing the displays from the configurator
+
+On the configurator's home page, **Displays** lists the Transit Trackers on your Wi-Fi. Open the configurator on the server itself (<http://localhost:8080>); it doesn't work through a Cloudflare Tunnel, so nobody on the internet can restart or update your displays.
+
+- **Finding them**: the first time, the page scans your network (the one of `HOST_IP` in `.env`, addresses .1 to .254, about 20 seconds) and remembers what it finds. **Scan** looks again. If a display isn't found, type its IP address under **Or add a display by its IP address** (press both buttons on the back of the display to see it on its screen). To have it listed every time, put it in `.env` as `DISPLAY_IPS=192.168.1.20` (several: separated by commas), then `docker compose up -d configurator`.
+- **What it shows**: each display gets a live copy of its screen (the same rows, departures, alerts and weather, or its message such as "Loading..."), refreshed every 3 seconds. **Settings on the display** lists its rows for each time slot (the slot showing now is marked), the names you gave them, its options and the API address it uses.
+- **Updating the firmware**: the page says whether a newer firmware release exists. **Update firmware** makes the display download it from GitHub and install it right away (even with Auto-Update off); the display shows the progress, restarts, and the page shows the new version. **Check for an update now** does the same when the page thinks it's up to date (for a release published in the last few minutes). **Restart** restarts it.
+
+A display with firmware older than this page can't show its screen or settings yet. **Update firmware** still works on it when it already knows of the new release; otherwise the page restarts it, and it installs the release when it starts (if its Auto-Update switch is on).
+
 ## What the display shows
 
 - **Transit row:** line badge in the line's color, destination (or your name), time to departure. The small animated icon and the green time mean real-time data; a grey time is the timetable. "No departures" with `--` means nothing is scheduled soon for that line at that stop.
@@ -206,6 +216,15 @@ docker compose up -d
 ```
 
 The configurator downloads the newest firmware release each time it starts (`docker compose restart configurator`), and displays with Auto-Update on install new releases themselves.
+
+### Update for the Displays page (December 2026)
+
+1. On GitHub, merge the three pull requests "Displays page" in this order: **esphome-transit-tracker-lyon** first (the firmware is built from its `main` branch), then **transit-tracker-lyon-firmware**, then **transit-tracker-lyon-configurator**. Merge the fourth one (this guide and the compose file, in transit-tracker-lyon-api) too.
+2. In `deploy/tcl-velov/.env`, check that `HOST_IP` is your computer's address, and add your display: `DISPLAY_IPS=192.168.1.20` (its real address).
+3. On the server, run the commands of [Updating](#updating) above (the `docker compose build` rebuilds the configurator).
+4. Publish a new firmware release (the next version after your last one, see [Publishing the firmware](#publishing-the-firmware)) and wait for its build (about 10 minutes), then `docker compose restart configurator`.
+5. Open <http://localhost:8080>, then **Displays**. Your display is listed. Click **Update firmware**: this one time, the display may restart instead and update itself as it starts (its current firmware has no update button yet). Give it two minutes.
+6. Once it runs the new release, the page shows its screen and its settings. From then on, to update after a new release: **Displays** → **Update firmware**.
 
 ### Update for alerts, weather and the logo color (November 2026)
 
@@ -262,6 +281,8 @@ If you skip step 2's import, the nightly import does it (the database change mak
 - **No stops on the transit map**: zoom in further (stops appear from street level), or check that the timetable import finished.
 - **No alerts ever show**: open `http://localhost:50008/service-alerts.json` on the server. If it is empty, TCL has no alert right now (or your `gtfsrt-tcl` is older than its alerts support: `git pull` it and rebuild). If `/alerts/...` fails, check that `rtServiceAlerts` is in `deploy/tcl-velov/compose.yaml`.
 - **No weather**: the API needs internet access to `api.open-meteo.com`. Check `/weather?lat=45.7578&lon=4.832` and `docker compose logs api`.
+- **Displays page finds nothing**: check `HOST_IP` in `.env` (the scan uses its network), or add the display by its IP address. Docker Desktop on Windows can reach the display, but your firewall or a guest Wi-Fi that isolates devices can block it. Open `http://<display address>/` in a browser: the display's own page should load.
+- **Displays page says the proxy refuses**: you opened the configurator through the tunnel; use <http://localhost:8080> on the server instead.
 - **Logs**: `docker compose logs -f api` (or `gtfsrt-tcl`, `configurator`).
 
 ## Publishing the firmware
@@ -272,5 +293,6 @@ Needed once, and whenever the display code changes. In [transit-tracker-lyon-fir
 2. **Releases** → **Draft a new release**, create a tag **higher than the last one** (the last one is `v2.0.1`, so `v2.1.0` for alerts and weather), and **Publish release**.
 3. The "Release Stock Firmware" workflow builds it in about 10 minutes and attaches `firmware.factory.bin`, `firmware.ota.bin` and `manifest.json`.
 4. Restart the configurator so it serves the new release: `docker compose restart configurator`.
+5. Install it: configurator → **Displays** → **Update firmware** (or wait: with Auto-Update on, displays install it themselves within a few hours).
 
 The firmware is built from the `main` branch of [esphome-transit-tracker-lyon](https://github.com/tiralmos/esphome-transit-tracker-lyon).
