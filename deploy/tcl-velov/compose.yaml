@@ -97,6 +97,11 @@ services:
         # (e.g. https://transit-tracker.example.com behind a tunnel).
         API_HOST: "${API_PUBLIC_URL:-http://${HOST_IP:-localhost}:${API_PORT:-3001}}"
     restart: unless-stopped
+    environment:
+      # For the Displays page: it scans this computer's network for displays,
+      # and always lists the display addresses in DISPLAY_IPS.
+      HOST_IP: "${HOST_IP:-}"
+      DISPLAY_IPS: "${DISPLAY_IPS:-}"
     ports:
       # Open http://localhost:8080 in Chrome or Edge on this computer. It must
       # be "localhost": the browser only allows USB (Web Serial) access from there.
