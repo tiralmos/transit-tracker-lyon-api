@@ -182,7 +182,17 @@ The configurator is at **<http://localhost:8080>** (use `localhost`, not the IP:
    - **Weather**: icon and temperature on the first Vélo'v row, for the place of that row's station (Lyon center if you have no Vélo'v row).
 
    The Preview on the Rows tab shows them with live data.
-5. Click **Save configuration to device**. Over USB, or over Wi-Fi: click **Change** at the top of the page and pick the network option.
+5. Click **Save configuration to device**. Over USB, or over Wi-Fi (see below).
+
+### Editing a display over Wi-Fi
+
+No cable needed once the display runs firmware from December 2026 or later:
+
+1. In **Configure**, click **Change** at the top right, then **Connect via Network**.
+2. Click **Find displays on my network** and pick your display (or type its IP address). Keep **Load the display's current settings into the editor** ticked, and click **Connect over Wi-Fi**.
+3. The editor now shows what the display has: its rows and time slots, names, Customize options and API address. Change what you want, then **Save configuration to device**.
+
+**Load its settings** (top right, next to the display's address) reloads them at any time; it replaces what is in the editor. The display's orientation isn't stored on it, so the editor keeps its own.
 
 The display shows "Loading..." for a few seconds, then your rows. Departures update in real time; bike numbers about every 30 seconds.
 
@@ -216,6 +226,14 @@ docker compose up -d
 ```
 
 The configurator downloads the newest firmware release each time it starts (`docker compose restart configurator`), and displays with Auto-Update on install new releases themselves.
+
+### Update for editing displays over Wi-Fi (December 2026)
+
+1. On GitHub, merge the pull requests "edit settings over Wi-Fi": **esphome-transit-tracker-lyon** first, then **transit-tracker-lyon-firmware**, **transit-tracker-lyon-configurator** and this guide's (transit-tracker-lyon-api).
+2. On the server, run the commands of [Updating](#updating) above.
+3. Publish a new firmware release (see [Publishing the firmware](#publishing-the-firmware)), wait for its build, then `docker compose restart configurator`.
+4. Configurator → **Displays** → **Update firmware**.
+5. Then **Configure** → **Change** → **Connect via Network**, as in [Editing a display over Wi-Fi](#editing-a-display-over-wi-fi).
 
 ### Update for the Displays page (December 2026)
 
