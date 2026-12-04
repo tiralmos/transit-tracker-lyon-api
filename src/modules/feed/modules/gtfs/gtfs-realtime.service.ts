@@ -11,9 +11,11 @@ import { FEED_CONTEXT } from "../../feed-context"
 import type { FeedContext } from "../../interfaces/feed-provider.interface"
 import { FeedCacheService } from "../feed-cache/feed-cache.service"
 import type { FetchConfig, GtfsConfig } from "./config"
+import { decodeImpactPeriods } from "./decode-impact-periods"
 import { decodeTripUpdatesOnly } from "./decode-trip-updates"
 import { UpstreamHttpError } from "./gtfs.errors"
 import { IGetScheduleForRouteAtStopResult } from "./queries/list-schedule-for-route.queries"
+import type { AlertWithImpact } from "./service-alerts"
 
 type ITripUpdate = GtfsRt.ITripUpdate
 type IStopTimeUpdate = GtfsRt.TripUpdate.IStopTimeUpdate
@@ -219,16 +221,22 @@ export class GtfsRealtimeService {
             )
           }
 
-          const message = GtfsRt.FeedMessage.decode(
-            new Uint8Array(await resp.arrayBuffer()),
-          )
+          const data = new Uint8Array(await resp.arrayBuffer())
+          const message = GtfsRt.FeedMessage.decode(data)
+          const impactPeriods = decodeImpactPeriods(data)
           const entities = message.entity
             .filter((entity) => entity.alert)
-            .map((entity) =>
-              GtfsRt.FeedEntity.toObject(entity as GtfsRt.FeedEntity, {
-                longs: Number,
-              }),
-            )
+            .map((entity) => {
+              const object = GtfsRt.FeedEntity.toObject(
+                entity as GtfsRt.FeedEntity,
+                { longs: Number },
+              )
+              const impactPeriod = impactPeriods.get(entity.id)
+              if (impactPeriod && object.alert) {
+                ;(object.alert as AlertWithImpact).impactPeriod = impactPeriod
+              }
+              return object
+            })
 
           return { value: entities as GtfsRt.IFeedEntity[], ttl: ms("60s") }
         },

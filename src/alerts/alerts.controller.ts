@@ -30,6 +30,19 @@ export class AlertDto {
   })
   text!: string
 
+  @ApiProperty({
+    description:
+      "True when the disruption is announced but has not started yet; false when it is in effect now",
+  })
+  upcoming!: boolean
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: "When an upcoming disruption starts, in Unix time",
+  })
+  startsAt!: number | null
+
   @ApiProperty({ nullable: true, type: Number })
   activeUntil!: number | null
 }

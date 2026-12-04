@@ -28,6 +28,10 @@ export interface AlertEntry {
   description: string
   /** What a display shows: the title, plus the first sentence when it adds something */
   text: string
+  /** Announced, but not in effect yet */
+  upcoming: boolean
+  /** When an upcoming disruption starts, in Unix time */
+  startsAt: number | null
   activeUntil: number | null
 }
 
@@ -44,6 +48,10 @@ const LEVEL_ORDER: Record<AlertLevel, number> = {
   severe: 0,
   warning: 1,
   info: 2,
+}
+
+function unixTime(date: Date | string | null): number | null {
+  return date ? Math.floor(new Date(date).getTime() / 1000) : null
 }
 
 /** Title and first sentence of the description, in one short line. */
@@ -124,12 +132,14 @@ export class AlertsService {
           header: alert.header,
           description: alert.description,
           text: displayText(alert.header, alert.description),
-          activeUntil: alert.activeUntil
-            ? Math.floor(new Date(alert.activeUntil).getTime() / 1000)
-            : null,
+          upcoming: alert.upcoming,
+          startsAt: unixTime(alert.startsAt),
+          activeUntil: unixTime(alert.activeUntil),
         }))
+        // In effect first, most severe first, then upcoming ones the same way
         .sort(
           (a, b) =>
+            Number(a.upcoming) - Number(b.upcoming) ||
             LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level] ||
             a.alertId.localeCompare(b.alertId),
         ),

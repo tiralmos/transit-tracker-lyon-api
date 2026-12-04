@@ -99,6 +99,14 @@ function translated(text: GtfsRt.ITranslatedString | null | undefined) {
   ).trim()
 }
 
+/**
+ * An alert as decoded here: GTFS-RT's impact_period, which the bindings
+ * predate, is added by `decodeImpactPeriods`.
+ */
+export type AlertWithImpact = GtfsRt.IAlert & {
+  impactPeriod?: GtfsRt.ITimeRange[] | null
+}
+
 function covers(period: GtfsRt.ITimeRange, nowSeconds: number) {
   const end = Number(period.end ?? 0)
   return (
@@ -111,15 +119,51 @@ function isActive(alert: GtfsRt.IAlert, nowSeconds: number) {
   return periods.length === 0 || periods.some((p) => covers(p, nowSeconds))
 }
 
-function activeUntil(alert: GtfsRt.IAlert, nowSeconds: number): Date | null {
-  const period = (alert.activePeriod ?? []).find((p) => covers(p, nowSeconds))
+function endOf(period: GtfsRt.ITimeRange | undefined): Date | null {
   const end = Number(period?.end ?? 0)
   return end > 0 ? new Date(end * 1000) : null
 }
 
 /**
+ * When the disruption itself happens, compared to now. The active period is
+ * when riders are told about it, which can start days before: TCL announces
+ * Saturday's works on Thursday. A feed that gives impact periods (as
+ * gtfsrt-tcl does) tells the two apart; otherwise the alert is in effect for
+ * as long as it is active.
+ */
+function timing(
+  alert: AlertWithImpact,
+  nowSeconds: number,
+): Pick<ServiceAlert, "upcoming" | "startsAt" | "activeUntil"> | null {
+  const impact = alert.impactPeriod ?? []
+  if (impact.length === 0) {
+    const period = (alert.activePeriod ?? []).find((p) => covers(p, nowSeconds))
+    return { upcoming: false, startsAt: null, activeUntil: endOf(period) }
+  }
+
+  const current = impact.find((p) => covers(p, nowSeconds))
+  if (current) {
+    return { upcoming: false, startsAt: null, activeUntil: endOf(current) }
+  }
+
+  const next = impact
+    .filter((p) => Number(p.start ?? 0) > nowSeconds)
+    .sort((a, b) => Number(a.start) - Number(b.start))[0]
+  if (!next) {
+    // Every impact period is over, though the alert is still published
+    return null
+  }
+  return {
+    upcoming: true,
+    startsAt: new Date(Number(next.start) * 1000),
+    activeUntil: endOf(next),
+  }
+}
+
+/**
  * The active alerts of a decoded feed that concern any of these routes, or
- * every active alert about a route with null.
+ * every active alert about a route with null. Each one says whether the
+ * disruption is in effect now or only announced (upcoming).
  */
 export function selectServiceAlerts(
   entities: ReadonlyArray<GtfsRt.IFeedEntity>,
@@ -131,8 +175,11 @@ export function selectServiceAlerts(
   const alerts: ServiceAlert[] = []
 
   for (const entity of entities) {
-    const alert = entity.alert
+    const alert = entity.alert as AlertWithImpact | null | undefined
     if (!alert || entity.isDeleted || !isActive(alert, nowSeconds)) continue
+
+    const when = timing(alert, nowSeconds)
+    if (!when) continue
 
     const concerned = [
       ...new Set(
@@ -153,7 +200,7 @@ export function selectServiceAlerts(
       header,
       description,
       level: classifyAlert(alert, header, description),
-      activeUntil: activeUntil(alert, nowSeconds),
+      ...when,
     })
   }
 

@@ -190,7 +190,7 @@ The display shows "Loading..." for a few seconds, then your rows. Departures upd
 
 - **Transit row:** line badge in the line's color, destination (or your name), time to departure. The small animated icon and the green time mean real-time data; a grey time is the timetable. "No departures" with `--` means nothing is scheduled soon for that line at that stop.
 - **Bike row:** the red Vélo'v logo on the left, then blue **P** = free docks, red bike = mechanical bikes, green bike with a yellow bolt = e-bikes. A count is grey at 0; the whole row is grey when the station is closed. Each number column is only as wide as the biggest number on screen, which leaves more room for the station name.
-- **Alerts** (if on): a line with an active TCL alert gets a **!** after its name. Its color tells how bad it is: **red** = the line (or part of it) doesn't run, **yellow** = it runs but is disrupted (detour, delays, stop not served), **light blue** = information (planned works...). About every 45 seconds the alert replaces the destination, in the same color, scrolls once, then the destination comes back. The line name and the minutes stay on screen. TCL's feed has no official category, so the color is picked from the alert's words ("interruption", "ne circule pas", "déviation", "retard"...).
+- **Alerts** (if on): a line with an active TCL alert gets a **!** after its name. Its color tells how bad it is: **red** = the line (or part of it) doesn't run, **yellow** = it runs but is disrupted (detour, delays, stop not served), **light blue** = information (planned works...). About every 45 seconds the alert replaces the destination, in the same color, scrolls once, then the destination comes back. The line name and the minutes stay on screen. TCL's feed has no official category, so the color is picked from the alert's words ("interruption", "ne circule pas", "déviation", "retard"...). TCL often announces a disruption a day or more before it starts: until it starts, the **!** is **green** and the alert scrolls in green, whatever its kind. Once it starts, it takes its usual color. A line with an alert in effect and one coming up shows the color of the one in effect. In the configurator, such alerts are listed as **Upcoming** with their start time, and the map's warning signs only show disruptions in effect.
 - **Weather** (if on): on the first Vélo'v row, between the name and the numbers: an icon (sun, moon at night, partly cloudy, clouds, rain, snow, storm, fog) and the temperature. It comes from [Open-Meteo](https://open-meteo.com/) (free, no account) through the API, updated every 10 minutes.
 - **Logo by temperature** (if on): the Vélo'v logo and the weather temperature are **icy blue** below 0 °C, **blue** from 0 to 9 °C, **green** from 10 to 19 °C, **orange** from 20 to 27 °C and **red** from 28 °C.
 
@@ -217,6 +217,15 @@ The configurator downloads the newest firmware release each time it starts (`doc
 4. Publish firmware release **`v2.1.0`** (see [Publishing the firmware](#publishing-the-firmware)) and wait for its build (about 10 minutes).
 5. `docker compose restart configurator`, then update the display: it does it by itself within a few hours if **Auto-Update** is on, or right away with **Update firmware** in the configurator.
 6. In the configurator, **Customize** → **Extras**: tick what you want, then **Save configuration to device**.
+
+### Update for upcoming alerts (December 2026)
+
+Alerts announced ahead of time now wait for their start date: until then they get a green **!**. The dates come from `gtfsrt-tcl` (its "impact period", which it reads from TCL's alert text), so it needs a `gtfsrt-tcl` from November 8, 2026 or later.
+
+1. On GitHub, merge the three pull requests "upcoming alerts" (API, esphome component, configurator).
+2. On the server, run the commands of [Updating](#updating) above.
+3. Check <http://localhost:3001/alerts>: each alert now has `"upcoming"` (`true` when it hasn't started) and `"startsAt"`.
+4. Publish a new firmware release (the next version after your last one, see [Publishing the firmware](#publishing-the-firmware)), then `docker compose restart configurator` and update the display. Until the display is updated it shows every alert as before, upcoming ones in their usual color.
 
 ### Update for the line map in the configurator (November 2026)
 
